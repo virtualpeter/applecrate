@@ -28,13 +28,13 @@ func packageStagedFiles() error {
 Other directory entries are ignored. `Create` rejects symlinks and special
 files as members, and fails if a member's size changes while it is copied.
 It checks the files and the bytes it writes, not the internal BOM, XML or
-CPIO formats. Use [Crate](../README.md) to generate those members from an
+CPIO formats. Use [applecrate](../README.md) to generate those members from an
 app, directory or binary.
 
 ## Read an archive
 
 `Open(name)` reads a host file. `OpenReaderAt(r)` reads a XAR from memory
-or another `ReaderAt`, which Crate uses for a `.pkg` stored inside a disk
+or another `ReaderAt`, which applecrate uses for a `.pkg` stored inside a disk
 image. `Files` and `Lookup` expose the table of contents. `ReadFile` and
 `Open` decode a member and check its SHA-1 checksums when the stream is
 fully consumed. `StoredReaderAt` returns the stored bytes of an
@@ -84,7 +84,7 @@ existing package is left intact.
 ## Testing and format references
 
 Run `go test ./...` here for wire-format, input and write-failure tests.
-From Crate's root, `make test-compat` checks against the macOS tools and
+From applecrate's root, `make test-compat` checks against the macOS tools and
 `make test-compat-linux` adds packages built on Linux. The
 [package format reference](../docs/PKG_FORMAT.md#xar-header-toc-and-heap)
 describes the 28-byte header, the fixed-size stored TOC, heap-relative

@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"crate/internal/pkg"
+	"applecrate/internal/pkg"
 	"flag"
 	"fmt"
 	"os"

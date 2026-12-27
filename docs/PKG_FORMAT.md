@@ -1,11 +1,11 @@
-# Making a Crate package readable by macOS Installer
+# Making an applecrate package readable by macOS Installer
 
-This is the format Crate writes for an **unsigned, flat component package**
+This is the format applecrate writes for an **unsigned, flat component package**
 containing files. It describes the configuration verified against Apple's
 `pkgbuild --compression legacy` and `--compression latest`, not every format
 that Installer supports. The gzip payload is the default; [pbzx](#payload-pbzx-with---compression-latest) is optional.
 
-**A readable XAR is not enough.** Apple's `xar` could unpack an old Crate
+**A readable XAR is not enough.** Apple's `xar` could unpack an old applecrate
 package and `installer -pkginfo` could display its title. Yet the command
 `pkgutil --payload-files` printed `cpio read error: bad file format`
 and returned exit status **0**. Always check the actual paths, the extracted
@@ -62,7 +62,7 @@ For this example, verify all of the following:
 1. `xar` lists `Bom`, `PackageInfo` and `Payload` at the archive root.
    The spelling and case matter. There is no `pkgroot/`, `hello` or other
    staged content at the XAR level. `--scripts` also writes a `Scripts`
-   member. Crate does not emit a distribution installer.
+   member. applecrate does not emit a distribution installer.
 2. `pkgutil --expand` produces the three members. `--payload-files` lists
    `.` and `./hello`, plus `./._hello` when the source file has extended
    attributes. The install location belongs in
@@ -108,7 +108,7 @@ being modified. File and symlink times are preserved; extended attributes,
 ACLs and resource forks are not. Devices, FIFOs and sockets are rejected
 during the walk.
 
-**Check the source modes before packaging.** Crate preserves permissions,
+**Check the source modes before packaging.** applecrate preserves permissions,
 including setuid, setgid and sticky bits, even for single binaries, unless
 JSON metadata overrides the mode. The default UID and GID are zero in the
 payload and BOM. A setuid executable can therefore be installed as
@@ -149,7 +149,7 @@ and algorithm `1`. Use the full 64-bit length even for small documents.
    after XAR decoding. Check that `H + offset + length <= archive size`
    and that member ranges do not overlap the digest or each other.
 
-Crate's Go writer streams `Payload` into the package before the BOM exists,
+applecrate's Go writer streams `Payload` into the package before the BOM exists,
 so it reserves a **fixed-size TOC**. The XML is padded with spaces before
 `</xar>` to `U = 4096` bytes and stored in one uncompressed (stored) deflate
 block, which is still valid zlib: `C = 2 + 5 + 4096 + 4 = 4107`. The heap
@@ -197,7 +197,7 @@ cannot publish a partial XAR or alter an existing one.
 
 The manifest passes its entries to
 [WritePackageArchive](../c1p0/odc.go), which reads each file through a
-callback. The CPIO stream is compressed by Crate's
+callback. The CPIO stream is compressed by applecrate's
 [parallel gzip writer](../internal/pkg/pgzip.go) (Unix OS byte `3`). This
 works like `pigz`: the stream is cut into 1 MiB chunks and compressed on
 every CPU. Each chunk is primed with the previous chunk's last 32 KiB as a
@@ -224,7 +224,7 @@ removed. Use [c1p0.CreatePackageArchive](../c1p0/README.md) for Installer.
 gzip stream with a **pbzx** container around the same odc CPIO. XAR still
 stores `Payload` unencoded (`application/octet-stream`), so the heap bytes
 start with `pbzx` instead of `1f 8b`. PackageInfo differs from a gzip
-package only by `minimumSystemVersion`, which Crate sets to `--min-os-version`
+package only by `minimumSystemVersion`, which applecrate sets to `--min-os-version`
 (default `12.0` for pbzx). `Scripts` stays gzip.
 
 ```
@@ -238,7 +238,7 @@ then, for each chunk:
 
 All integers are big-endian. A chunk holds 16 MiB of CPIO, except the last.
 If the stored size equals the uncompressed size the bytes are raw, which is
-how both pkgbuild and Crate store a chunk that would not shrink, such as a
+how both pkgbuild and applecrate store a chunk that would not shrink, such as a
 final chunk of a few bytes. Otherwise the bytes are a complete **.xz file**:
 
 - Stream header `FD 37 7A 58 5A 00`, flags `00 00` (check `None`), CRC-32.
@@ -251,7 +251,7 @@ final chunk of a few bytes. Otherwise the bytes are a complete **.xz file**:
 Chunks are independent, so each one is compressed on its own CPU and the
 result is the same whatever the number of CPUs.
 
-Crate writes this with its own encoder, [pbzx](../pbzx/README.md), which
+applecrate writes this with its own encoder, [pbzx](../pbzx/README.md), which
 has no dependencies and no cgo, so Linux builds and static binaries work.
 It uses a binary-tree match finder and optimal parsing at about the effort of
 `xz -6`. On 32 MiB of Chrome's framework binary it produced 41.2% against
@@ -282,7 +282,7 @@ Bytes         6   6   6    6   6   6     6    6    11        6       11
   `041777` for a sticky directory and `106750` for a setuid/setgid
   executable. UID/GID default to `0/0` (root:wheel) and `rdev` is zero.
   `--owner` and JSON metadata can set other numeric owners.
-- Assign synthetic `(dev, ino)` pairs in traversal order. Crate puts the
+- Assign synthetic `(dev, ino)` pairs in traversal order. applecrate puts the
   low 18 bits of the first path's ordinal in `ino` and the next 18 in
   `dev`. Do not truncate host inode numbers; unrelated files could collide.
   Names of one regular file share the same pair and `nlink` counts only
@@ -295,7 +295,7 @@ Bytes         6   6   6    6   6   6     6    6    11        6       11
   terminating NUL, even for a missing target. There is **no per-name or
   per-file alignment padding**.
 - `filesize` has 11 octal digits (33 bits). Both BOM backends therefore
-  have the same Crate payload limit of **8 GiB minus one byte per file**
+  have the same applecrate payload limit of **8 GiB minus one byte per file**
   (`8,589,934,591` bytes). This is not a limit on the sum of the files.
   Apple's separate `pkgbuild --large-payload` format is not implemented.
   `mtime` is an unsigned Unix timestamp in seconds with the same 33-bit
@@ -332,10 +332,10 @@ payload. The default owner is `0/0` without changing the input files.
 `--owner` and JSON metadata can set other owners. A component package's
 payload root stays mode `0` and owner `0/0`, matching `pkgbuild --component`.
 Assembled ancestor directories use `40755` by default, matching
-`pkgbuild --root`. This is Crate's policy for these packages,
+`pkgbuild --root`. This is applecrate's policy for these packages,
 not a rule that every macOS package must have the same owner.
 
-- With the Go backend, Crate passes the manifest and the checksums recorded
+- With the Go backend, applecrate passes the manifest and the checksums recorded
   while writing `Payload` to [gobom.WriteEntries](../gobom/catalog.go).
   `gobom.WritePackageBOM` scans a directory through the same encoder; a test
   checks that both give identical bytes for the same tree.
@@ -346,7 +346,7 @@ not a rule that every macOS package must have the same owner.
   Round-tripping through `lsbom` text and `mkbom -i` loses the hard-link
   index, shared metadata and timestamps. Use `/usr/bin/lsbom` for comparison.
 - Standalone `gobom.Generate` retains source owners. Comparing it with
-  Crate's BOMs without accounting for this can give false diffs.
+  applecrate's BOMs without accounting for this can give false diffs.
 
 The [Go encoder](../gobom/bom_writer.go) writes a 32-byte header: `BOMStore`
 followed by six big-endian 32-bit values: version `1`, non-null block count,
@@ -369,10 +369,10 @@ The `Paths` tree maps **(parent entry ID, basename)** to file metadata:
    iterating over a map of descendants; that produced cycles and randomly
    missing subtrees.
 2. Emit siblings contiguously, sorted by name, in ascending parent-ID
-   order. Crate uses a breadth-first queue. For example, `./share/data`
+   order. applecrate uses a breadth-first queue. For example, `./share/data`
    and `./share/empty` must stay together before `./share/data/test file`.
    A depth-first writer lost `./share/empty` in Apple's `lsbom` even though
-   Crate's own reader reconstructed it.
+   applecrate's own reader reconstructed it.
 3. Each leaf pairs a block ID for the entry ID and metadata reference with
    a block ID for the parent ID and NUL-terminated basename. Metadata includes
    type, Unix mode, UID/GID, modification time, size and checksum.
@@ -443,7 +443,7 @@ empty-element syntax. Apple's bundle order is not stable either.
 
 ### Bundles
 
-Crate infers bundles in the payload the way `pkgbuild` does, for
+applecrate infers bundles in the payload the way `pkgbuild` does, for
 `--inputdir`, `--app` and `--binary` alike. A directory below the root is a
 bundle if `Contents/Info.plist`, `Resources/Info.plist` or `Info.plist`
 contains `CFBundleIdentifier`. The extension does not matter. A plist reached
@@ -465,7 +465,7 @@ becomes `2.5.0`. A missing value gives `0`. Explicit `--id` and `--version`
 take precedence.
 
 The payload root `.` takes the mode and time of the bundle's parent
-directory. In the BOM, Crate sets the root's mode to `0` as Apple does,
+directory. In the BOM, applecrate sets the root's mode to `0` as Apple does,
 so Installer leaves the install location's own permissions alone.
 
 A package with more than one source, any `dest==src` value, or any `--file`
@@ -495,11 +495,11 @@ report a few KiB more or less than `pkgbuild` on APFS for the same tree.
 
 ### Default exclusions
 
-For `--inputdir`, Crate omits `.svn` and `CVS` directories and `.DS_Store`
-files, as `pkgbuild --root` does by default. Crate also omits `.git`
+For `--inputdir`, applecrate omits `.svn` and `CVS` directories and `.DS_Store`
+files, as `pkgbuild --root` does by default. applecrate also omits `.git`
 (a directory, or the file in a worktree or submodule) and `.hg`, which
 `pkgbuild` would package. `.gitignore` and similar files are kept. `--app` copies the bundle
-unfiltered, matching `--component`. In the CPIO, Crate counts a directory's
+unfiltered, matching `--component`. In the CPIO, applecrate counts a directory's
 links from the archived children. `pkgbuild` takes them from the source,
 including excluded entries. Installer does not rely on either.
 
@@ -530,7 +530,7 @@ and [backend selection](../internal/pkg/BACKENDS.md).
 
 ```sh
 make test                # all four Go modules, including nested modules
-make test-compat         # macOS: pkgbuild plus four Crate combinations
+make test-compat         # macOS: pkgbuild plus four applecrate combinations
 make test-compat-linux   # also write the packages inside Linux using Podman
 ```
 
@@ -563,7 +563,7 @@ compared with `pkgbuild --component`, and its parent with `--root`. Parsed
 the order of bundles. It pairs `libxar` or `xardoz` with `mkbom` or `gobom` in separate
 processes. It also repacks identical Apple members through both XAR writers,
 swaps just the payload and checks that a corrupt control fails validation.
-The Linux target compiles with `CGO_ENABLED=0` and **runs** Crate inside the
+The Linux target compiles with `CGO_ENABLED=0` and **runs** applecrate inside the
 container. The Mac validates the resulting files without rebuilding them.
 
 Compare `xar` extraction with `pkgutil --expand`, then check the file list,
@@ -571,7 +571,7 @@ raw CPIO modes, numeric owners, link counts and BOM checksums. Inspect
 privileged bits in the archive; unprivileged extraction can clear them.
 Use `pkgutil --expand-full` to compare file bytes, symlink targets and
 shared inodes under `Payload/`. Check the relationships, not the numeric
-inode values. The suite also extracts Crate payloads with `tar`.
+inode values. The suite also extracts applecrate payloads with `tar`.
 
 Apple may add `._` sidecars for extended attributes. Check them against
 Apple's own listing, not Linux's. A sidecar can share a hard-linked file's
@@ -585,7 +585,7 @@ Timestamps, physical archive order and compression ratios can differ;
 internal BOM key ordering still matters.
 
 Use a fresh Apple `pkgbuild` control for regression tests. Other packages
-may contain `Scripts`, signatures or `Distribution` XML. Crate's unsigned
+may contain `Scripts`, signatures or `Distribution` XML. applecrate's unsigned
 component packages do not require them.
 
 These checks passed for all five fixtures generated on Linux/arm64 and read

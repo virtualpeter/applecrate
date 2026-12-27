@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"crate/internal/pkg"
+	"applecrate/internal/pkg"
 )
 
 func openAEAArg(arg string) (*pkg.AEA, string, error) {

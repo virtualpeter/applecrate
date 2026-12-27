@@ -252,7 +252,7 @@ func TestMainModuleImports(t *testing.T) {
 				if !slices.Contains(unsafeAllowed, f.path) {
 					t.Errorf("%s: unsafe is only allowed in %v", f.path, unsafeAllowed)
 				}
-			case isStdlib(imp), imp == "crate" || strings.HasPrefix(imp, "crate/"):
+			case isStdlib(imp), imp == "applecrate" || strings.HasPrefix(imp, "applecrate/"):
 			case slices.ContainsFunc(siblingModules, func(m string) bool {
 				return imp == m || strings.HasPrefix(imp, m+"/")
 			}):

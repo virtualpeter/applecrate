@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"crate/internal/pkg"
+	"applecrate/internal/pkg"
 )
 
 func TestAEAListExtractBuild(t *testing.T) {

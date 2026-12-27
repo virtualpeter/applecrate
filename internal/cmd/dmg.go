@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"crate/internal/pkg"
+	"applecrate/internal/pkg"
 	"github.com/virtualpeter/koly"
 )
 

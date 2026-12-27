@@ -1,9 +1,9 @@
-# crate
+# applecrate
 
-Crate builds unsigned macOS component packages (`.pkg`) on Linux and macOS.
-The Linux path is pure Go. On macOS, Crate can also use the system `xar` and
+applecrate builds unsigned macOS component packages (`.pkg`) on Linux and macOS.
+The Linux path is pure Go. On macOS, applecrate can also use the system `xar` and
 `mkbom` commands. Apple's `pkgbuild` is only used as a reference in tests.
-A vendor `.dmg`, Apple `.xip` or signed `.aea` can be listed, extracted, or packaged without mounting. When a disk image already contains a finished `.pkg`, Crate copies that installer through unchanged.
+A vendor `.dmg`, Apple `.xip` or signed `.aea` can be listed, extracted, or packaged without mounting. When a disk image already contains a finished `.pkg`, applecrate copies that installer through unchanged.
 
 ## Installation
 
@@ -11,25 +11,23 @@ A vendor `.dmg`, Apple `.xip` or signed `.aea` can be listed, extracted, or pack
 
 ```bash
 git clone <repository-url>
-cd crate
-go build -o crate
+cd applecrate
+make build
 ```
 
-### Using Go Install from the checkout
-
-```bash
-go install .
-```
+`make build` writes `./crate`. `make install` builds that binary and installs it with `go install` into `GOBIN` or `~/go/bin`.
 
 ### Build for Different Platforms
 
 ```bash
 # Build for Linux
-GOOS=linux GOARCH=amd64 go build -o crate-linux-amd64
+make crate-linux-amd64
 
 # Build for macOS (on any platform)
-GOOS=darwin GOARCH=amd64 go build -o crate-darwin-amd64
+make build-darwin
 ```
+
+`make crate-linux-amd64` writes a static `crate-linux-amd64` binary. `make build-darwin` writes `crate-darwin-amd64`. `make help` lists the other targets.
 
 ## Usage
 
@@ -130,7 +128,7 @@ crate build --app /Applications==./MyApp.app --inputdir /Library==./Library --fi
 - `--version`: Package version (default: `1.0.0`)
 - `--location`: Installation location for a single bare `--app`, `--inputdir` or `--binary` (default: `/Applications`, `/usr/local` or `/usr/local/bin`)
 - `--scripts`: Directory of install scripts. `preinstall` and `postinstall` are recorded in PackageInfo. Every other file in the directory is archived with them so the scripts can use it after Installer unpacks `Scripts`.
-- `--no-xattrs`: Omit AppleDouble `._` sidecars. By default Crate stores extended attributes such as Finder info, resource forks and `com.apple.cs.*` signatures. Host-only metadata such as quarantine, provenance, MACL and download source is always omitted.
+- `--no-xattrs`: Omit AppleDouble `._` sidecars. By default applecrate stores extended attributes such as Finder info, resource forks and `com.apple.cs.*` signatures. Host-only metadata such as quarantine, provenance, MACL and download source is always omitted.
 - `--compression`: Payload compression. `legacy` or `gzip` (default) is gzip, which every macOS version reads. `pbzx` and `latest` write the LZMA2-based format that `pkgbuild --compression latest` uses: about 30% smaller than gzip, and several times slower to build. It needs macOS 10.10 or later. `latest` falls back to gzip when `--min-os-version` is older than 10.10; `pbzx` fails instead. `--scripts` stays gzip.
 - `--min-os-version`: Records `minimumSystemVersion` in PackageInfo, as `pkgbuild --min-os-version` does. With `pbzx` it defaults to `12.0`.
 - `--config`: Read packages from a JSON manifest (see below).
@@ -154,11 +152,11 @@ Bundle rules for the top-level bundles in the payload, the settings `pkgbuild --
 
 Component packages have no icon or Installer branding: Finder and Installer
 show the generic package icon. Those belong to product archives
-(`productbuild`), which Crate does not build.
+(`productbuild`), which applecrate does not build.
 
 ### Build statistics
 
-After a successful build Crate prints the package and payload sizes, the
+After a successful build applecrate prints the package and payload sizes, the
 compression ratio against the files' data, the entry count, the elapsed time,
 CPU time and the process's peak memory:
 
@@ -205,7 +203,7 @@ replaces the host attributes; `{}` strips them. Host-only names in `xattrs`
 are ignored.
 
 A source object may set `cmd` instead of, or together with, `src`. `cmd` is
-one argv array or a pipeline of argv arrays. Crate runs the pipeline with no
+one argv array or a pipeline of argv arrays. applecrate runs the pipeline with no
 shell, so `|`, `&&` and `$VAR` are not interpreted. It creates a temp
 directory, substitutes `{out}` with that path and `{config}` with the
 manifest directory, and uses `{out}` as the working directory. A relative
@@ -284,7 +282,7 @@ and modification times. Like `pkgbuild --root`, `--inputdir` leaves out
 (directory or file) and `.hg`. Bundles anywhere in the
 payload are recorded with `pkgbuild`'s upgrade and identifier rules.
 
-**Check permissions before building.** Crate preserves source permissions,
+**Check permissions before building.** applecrate preserves source permissions,
 including setuid, setgid and sticky bits, unless a JSON mode override
 replaces them. The default package owner is `root:wheel`. A setuid
 executable can become setuid-root when installed.
@@ -385,7 +383,7 @@ crate build --help
 
 ## How It Works
 
-crate builds macOS `.pkg` files by creating the standard package structure:
+applecrate builds macOS `.pkg` files by creating the standard package structure:
 
 1. **Payload**: portable ASCII (`odc`) CPIO with `root:wheel` ownership by default, compressed with gzip or, with `--compression pbzx`, pbzx. Extended attributes travel as `._` AppleDouble sidecars.
 2. **Bom**: file paths, modes, ownership, sizes and POSIX `cksum` checksums, including sidecar records.
@@ -393,7 +391,7 @@ crate builds macOS `.pkg` files by creating the standard package structure:
 4. **Scripts**: optional gzip odc CPIO of the `--scripts` directory, stored uncompressed in the XAR like `Payload`.
 5. **XAR**: packages these members without compressing `Payload` or `Scripts` a second time.
 
-Crate walks the source once and keeps only its metadata in memory. Each
+applecrate walks the source once and keeps only its metadata in memory. Each
 file is read once, straight from the source, to write the payload and its
 BOM checksum together. The payload is gzip-compressed on all CPUs and, with
 the Go XAR writer, written directly into the `.pkg`. Nothing is copied to a
@@ -402,7 +400,7 @@ staging directory unless the `mkbom` backend is selected. Chrome (2.3 GB,
 memory. Don't modify the source during a build: a file that changes is
 rejected.
 
-When `--app` resolves to a vendor `.pkg`, Crate writes that file as-is and
+When `--app` resolves to a vendor `.pkg`, applecrate writes that file as-is and
 does not rebuild Payload, Bom, PackageInfo or the XAR.
 
 See the [macOS package format reference](docs/PKG_FORMAT.md) for the
@@ -410,7 +408,7 @@ byte layouts, a worked example and how to diagnose Installer read errors.
 
 ## Dependencies
 
-Crate uses six local Go modules: [aea](aea/README.md) for signed Apple
+applecrate uses six local Go modules: [aea](aea/README.md) for signed Apple
 Encrypted Archives, [c1p0](c1p0/README.md) for CPIO payloads,
 [gobom](gobom/README.md) for bills of materials, [koly](koly/README.md) for
 UDIF, HFS+ and APFS disk images, [pbzx](pbzx/README.md) for pbzx payload
@@ -429,7 +427,7 @@ See [backend selection](internal/pkg/BACKENDS.md) for defaults and options.
 ## Project Structure
 
 ```
-crate/
+applecrate/
 ├── main.go                    # CLI entry point
 ├── crate.json                 # make package: install crate at /usr/local/bin/crate
 ├── scripts/notarize.sh        # notarytool submit and staple
@@ -469,7 +467,7 @@ crate/
 ├── koly/                      # UDIF, HFS+ and APFS reader
 ├── aea/                       # Signed Apple Encrypted Archive reader
 ├── pbzx/                      # pbzx container and pure-Go LZMA2 encoder
-├── compat_darwin_test.go      # Apple vs Crate integration tests
+├── compat_darwin_test.go      # Apple vs applecrate integration tests
 ├── supply_chain_test.go       # Import allowlists and source hygiene policy
 ├── xardoz/                    # XAR reader and installer writer
 ├── go.mod
@@ -485,8 +483,10 @@ crate/
 ### Build
 
 ```bash
-go build -o crate
+make build
 ```
+
+`make build` checks the sibling modules, then writes `./crate` with the git tag or short commit id as the version. `make build-fast` skips the dependency checks.
 
 `make package` builds `crate`, then uses that binary and [`crate.json`](crate.json) to write a `.pkg` that installs `/usr/local/bin/crate`. The package version is the git tag or short commit id.
 
@@ -499,12 +499,12 @@ On macOS, `make sign` rebuilds `crate` and signs it with the first Developer ID 
 ### Run Tests
 
 ```bash
-make test               # nested modules and go test ./...; go test ./... alone skips nested modules
+make test               # nested modules, then the root tests
 make test-compat        # on macOS: Apple reference + four backend combinations
 make test-compat-linux  # also generate packages in an offline Linux container
 ```
 
-`go test .` at the root runs the supply-chain policy in
+`make test` at the root also runs the supply-chain policy in
 `supply_chain_test.go`. It holds the library modules (aea, c1p0, gobom, koly, pbzx,
 xardoz) to a fixed standard-library import allowlist with no dependencies,
 cgo, `unsafe`, assembly, `init` functions or `go:generate`/`go:embed`/`go:linkname`
@@ -525,16 +525,17 @@ directly, without repacking them.
 ### Run Locally
 
 ```bash
-go run . build --inputdir ./testdata --output test.pkg --id com.example.test
+make build
+./crate build --inputdir ./testdata --output test.pkg --id com.example.test
 ```
 
 ## Limitations
 
 - **Payload**: Maximum file size is 8 GiB minus one byte. Devices, sockets and FIFOs are unsupported.
-- **Signing**: Packages Crate builds are unsigned. Distribution signing (`productsign`) and notarization are separate steps. A vendor `.pkg` copied from a DMG keeps the vendor signature.
+- **Signing**: Packages applecrate builds are unsigned. Distribution signing (`productsign`) and notarization are separate steps. A vendor `.pkg` copied from a DMG keeps the vendor signature.
 - **Install Scripts**: `--scripts` archives the directory and records `preinstall` and `postinstall`. Bundle-specific component-plist scripts are not supported.
-- **Distribution Packages**: Crate builds component packages only. A nested `--config` writes one `.pkg` per id; it does not wrap them in a product archive. A vendor distribution package already inside a DMG can be copied through as-is.
-- **Options**: No `--filter` or `--nopayload`. Bundle rules are flags rather than a `--component-plist`, and apply to every top-level bundle; per-bundle scripts and `BundlePreviousNames` are not supported. Compression is gzip or pbzx; Crate has no other formats such as LZFSE.
+- **Distribution Packages**: applecrate builds component packages only. A nested `--config` writes one `.pkg` per id; it does not wrap them in a product archive. A vendor distribution package already inside a DMG can be copied through as-is.
+- **Options**: No `--filter` or `--nopayload`. Bundle rules are flags rather than a `--component-plist`, and apply to every top-level bundle; per-bundle scripts and `BundlePreviousNames` are not supported. Compression is gzip or pbzx; applecrate has no other formats such as LZFSE.
 - **Metadata**: The default owner is `root:wheel`. `--owner` and JSON `owner`, source objects and `metadata` rules can change owner, mode and xattrs. ACLs are not packaged. Extended attributes and resource forks are stored as AppleDouble sidecars unless `--no-xattrs` is set. Host-only attributes such as quarantine, provenance, MACL and download source are never packaged or restored. Linux builds can read `user.*` attributes only.
 - **Installation**: The tests read and extract packages without installing them. Check first installs and upgrades on a disposable Mac or VM.
 

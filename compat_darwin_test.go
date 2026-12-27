@@ -22,7 +22,7 @@ import (
 	"syscall"
 	"testing"
 
-	"crate/internal/pkg"
+	"applecrate/internal/pkg"
 )
 
 const (

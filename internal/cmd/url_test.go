@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"crate/internal/pkg"
+	"applecrate/internal/pkg"
 	"github.com/virtualpeter/koly"
 )
 

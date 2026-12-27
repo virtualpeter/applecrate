@@ -53,7 +53,7 @@ paths with each directory before its contents. Give every name of a
 hard-linked file the same nonzero `Inode`. For each regular file, `open(i)`
 returns a reader for exactly `entries[i].Size` bytes. A size mismatch or an
 error from `Close` stops the archive, so the reader can check that the source
-hasn't changed, or hash the contents as they pass. Crate uses this to stream
+hasn't changed, or hash the contents as they pass. applecrate uses this to stream
 files from the source and compute BOM checksums in a single read.
 `CreatePackageArchive` is a directory scan followed by this call.
 
@@ -68,7 +68,7 @@ files from the source and compute BOM checksums in a single read.
   six octal digits (262,143). Overflow and short writes return errors.
 
 The format follows the portable ASCII section of macOS `cpio(5)` and the
-output of `pkgbuild --compression legacy`. See Crate's
+output of `pkgbuild --compression legacy`. See applecrate's
 [format reference](../docs/PKG_FORMAT.md#payload-one-gzip-stream-containing-odc-cpio)
 for the wire layout and native compatibility checks.
 

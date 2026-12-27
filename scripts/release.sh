@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create a GitHub release for the notarized crate pkg and Linux binary.
+# Create a GitHub release for the notarized applecrate pkg and crate Linux binary.
 # Args: <tag> <pkg> [linux-binary]
 #
 # HEAD must already be tagged <tag>, the working tree must be clean, and the

@@ -1,4 +1,4 @@
-module crate
+module applecrate
 
 go 1.27.0
 

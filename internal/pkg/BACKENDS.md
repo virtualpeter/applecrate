@@ -1,6 +1,6 @@
 # Package backends
 
-Crate chooses the outer archive and bill of materials independently:
+applecrate chooses the outer archive and bill of materials independently:
 
 - `CRATE_XAR_BACKEND=libxar` runs the macOS `xar` command. `xardoz` writes XAR in Go.
 - `CRATE_BOM_BACKEND=mkbom` uses macOS `mkbom`, then sets owner IDs to zero
@@ -18,13 +18,13 @@ The backends differ in cost for large packages:
 - `xardoz` streams `Payload` directly into the package; `libxar` needs it
   written to a temporary file first, then copies it into the archive.
 - `gobom` reuses the checksums computed while writing `Payload`; `mkbom`
-  needs a real directory, so Crate first copies the whole tree to `$TMPDIR`.
+  needs a real directory, so applecrate first copies the whole tree to `$TMPDIR`.
 
 The default, `xardoz` with `gobom`, therefore reads each file once and
 writes the payload once. Apple's tools give the same result but cost
 an extra copy of the tree and of `Payload`.
 
-When the payload contains AppleDouble sidecars, Crate writes the BOM with
+When the payload contains AppleDouble sidecars, applecrate writes the BOM with
 `gobom` even if `CRATE_BOM_BACKEND=mkbom`. `mkbom` on the source tree does
 not emit those sidecar records.
 

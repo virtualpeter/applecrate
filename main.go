@@ -1,8 +1,8 @@
 package main
 
 import (
-	"crate/internal/cmd"
-	"crate/internal/pkg"
+	"applecrate/internal/cmd"
+	"applecrate/internal/pkg"
 	"flag"
 	"fmt"
 	"os"

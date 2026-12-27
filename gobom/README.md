@@ -10,7 +10,7 @@ It does not invoke `mkbom` or `lsbom` to generate a BOM.
 `Generate` preserves source ownership. `WritePackageBOM` matches a payload's
 root:wheel ownership. `WriteEntries` writes a BOM from an in-memory list of
 `Entry` values instead of a directory, with checksums computed by `Cksum`
-(POSIX `cksum`). Crate uses it to compute every checksum while it writes the
+(POSIX `cksum`). applecrate uses it to compute every checksum while it writes the
 payload, so each file is read only once. Siblings may be listed in any order;
 `WriteEntries` sorts them and produces the same bytes as scanning the
 equivalent directory. For a fresh native `mkbom` file,
@@ -102,7 +102,7 @@ lsbom -p "fm/scl" bom-file
   Hard-linked regular files share one metadata block and a group in `HLIndex`.
 - **Large files**: Files of 4 GiB or more use the `Size64` index. `ReadBOM` returns
   the full byte count in `BOMEntry.Size` (`uint64`).
-  Crate's `odc` payload has a separate limit of 8 GiB minus one byte per file.
+  applecrate's `odc` payload has a separate limit of 8 GiB minus one byte per file.
 - **File checksums**: Uses POSIX `cksum`, including the file length.
 
 ## CLI Tools

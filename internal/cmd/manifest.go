@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"crate/internal/pkg"
+	"applecrate/internal/pkg"
 )
 
 var sourceKeys = []string{"app", "inputdir", "binary", "file"}

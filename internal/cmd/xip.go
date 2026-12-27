@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"crate/internal/pkg"
+	"applecrate/internal/pkg"
 )
 
 func openXIPArg(arg string) (*pkg.XIP, string, error) {

@@ -1,4 +1,4 @@
-Crate
+applecrate
 Copyright (c) 2025-2026 Peter Viertel
 Licensed under the MIT License; see LICENSE.
 
@@ -11,7 +11,7 @@ BSD Zero Clause License). It contains no code copied from either project.
 
 Binary distributions
 
-Crate binaries are statically linked with the Go standard library and
+applecrate binaries are statically linked with the Go standard library and
 runtime, Copyright 2009 The Go Authors, distributed under the BSD 3-Clause
 License. Include the Go LICENSE file (https://go.dev/LICENSE) with any
 binary release.
