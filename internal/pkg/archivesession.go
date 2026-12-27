@@ -16,6 +16,7 @@ type ArchiveSession struct {
 	xips     *xipCache
 	aeas     *aeaCache
 	fetches  *fetchCache
+	cmdDirs  []string
 	save     SaveOption
 	id       string
 	version  string
@@ -131,7 +132,15 @@ func (s *ArchiveSession) Finish() error {
 	s.dmgs.close()
 	s.xips.close()
 	s.aeas.close()
+	s.closeCmdDirs()
 	return s.fetches.close(s.save, s.id, s.version)
+}
+
+func (s *ArchiveSession) closeCmdDirs() {
+	for _, dir := range s.cmdDirs {
+		_ = os.RemoveAll(dir)
+	}
+	s.cmdDirs = nil
 }
 
 // ParseInfoPlist reads Contents/Info.plist, reusing an archive already opened

@@ -23,7 +23,7 @@ var settingKeys = []string{
 	"owner", "metadata",
 }
 
-var sourceObjectKeys = []string{"src", "dest", "owner", "mode", "file-mode", "dir-mode", "xattrs"}
+var sourceObjectKeys = []string{"src", "dest", "cmd", "owner", "mode", "file-mode", "dir-mode", "xattrs"}
 
 var metadataKeys = []string{"path", "owner", "mode", "file-mode", "dir-mode", "xattrs"}
 
@@ -36,6 +36,7 @@ type sourceItem struct {
 	arg       string
 	object    bool
 	src, dest string
+	cmd       [][]string
 	owner     string
 	mode      string
 	fileMode  string
@@ -208,14 +209,69 @@ func normalizeSourceObject(path, id, key string, obj map[string]any) (map[string
 			out[k] = attrs
 			continue
 		}
+		if k == "cmd" {
+			cmd, err := normalizeCmd(path, id, key, v)
+			if err != nil {
+				return nil, err
+			}
+			out[k] = cmd
+			continue
+		}
 		s, ok := v.(string)
 		if !ok {
 			return nil, fmt.Errorf("--config %s: package %q: %q.%s must be a string", path, id, key, k)
 		}
 		out[k] = s
 	}
-	if _, ok := out["src"]; !ok {
-		return nil, fmt.Errorf("--config %s: package %q: %q object needs src", path, id, key)
+	_, hasSrc := out["src"]
+	_, hasCmd := out["cmd"]
+	if !hasSrc && !hasCmd {
+		return nil, fmt.Errorf("--config %s: package %q: %q object needs src or cmd", path, id, key)
+	}
+	if hasCmd && (key == "binary" || key == "file") && !hasSrc {
+		return nil, fmt.Errorf("--config %s: package %q: %q object with cmd needs src", path, id, key)
+	}
+	return out, nil
+}
+
+func normalizeCmd(path, id, key string, raw any) ([]any, error) {
+	list, ok := raw.([]any)
+	if !ok || len(list) == 0 {
+		return nil, fmt.Errorf("--config %s: package %q: %q.cmd must be an argv array or a pipeline of argv arrays", path, id, key)
+	}
+	if _, isArgv := list[0].(string); isArgv {
+		argv, err := normalizeArgv(path, id, key, list)
+		if err != nil {
+			return nil, err
+		}
+		return []any{argv}, nil
+	}
+	out := make([]any, len(list))
+	for i, item := range list {
+		stage, ok := item.([]any)
+		if !ok {
+			return nil, fmt.Errorf("--config %s: package %q: %q.cmd pipeline stages must be argv arrays", path, id, key)
+		}
+		argv, err := normalizeArgv(path, id, key, stage)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = argv
+	}
+	return out, nil
+}
+
+func normalizeArgv(path, id, key string, raw []any) ([]any, error) {
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("--config %s: package %q: %q.cmd argv must not be empty", path, id, key)
+	}
+	out := make([]any, len(raw))
+	for i, item := range raw {
+		s, ok := item.(string)
+		if !ok || s == "" {
+			return nil, fmt.Errorf("--config %s: package %q: %q.cmd argv entries must be nonempty strings", path, id, key)
+		}
+		out[i] = s
 	}
 	return out, nil
 }
@@ -406,8 +462,18 @@ func sourceItemValue(kind string, value any) (sourceItem, error) {
 			}
 			item.xattrs, item.xattrsSet = attrs, true
 		}
-		if item.src == "" {
-			return sourceItem{}, fmt.Errorf("%s object needs src", kind)
+		if raw, ok := v["cmd"]; ok {
+			cmd, err := cmdPipeline(raw)
+			if err != nil {
+				return sourceItem{}, err
+			}
+			item.cmd = cmd
+		}
+		if item.src == "" && len(item.cmd) == 0 {
+			return sourceItem{}, fmt.Errorf("%s object needs src or cmd", kind)
+		}
+		if len(item.cmd) > 0 && (kind == pkg.SourceBinary || kind == pkg.SourceFile) && item.src == "" {
+			return sourceItem{}, fmt.Errorf("%s object with cmd needs src", kind)
 		}
 		if kind == pkg.SourceFile && item.dest == "" {
 			return sourceItem{}, fmt.Errorf("--file requires dest==src")
@@ -416,6 +482,54 @@ func sourceItemValue(kind string, value any) (sourceItem, error) {
 	default:
 		return sourceItem{}, fmt.Errorf("%s entries must be strings or objects", kind)
 	}
+}
+
+func cmdPipeline(raw any) ([][]string, error) {
+	switch v := raw.(type) {
+	case []any:
+		if len(v) == 0 {
+			return nil, fmt.Errorf("cmd must be an argv array or a pipeline of argv arrays")
+		}
+		if _, isArgv := v[0].(string); isArgv {
+			argv, err := cmdArgv(v)
+			if err != nil {
+				return nil, err
+			}
+			return [][]string{argv}, nil
+		}
+		out := make([][]string, len(v))
+		for i, item := range v {
+			stage, ok := item.([]any)
+			if !ok {
+				return nil, fmt.Errorf("cmd pipeline stages must be argv arrays")
+			}
+			argv, err := cmdArgv(stage)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = argv
+		}
+		return out, nil
+	case [][]string:
+		return v, nil
+	default:
+		return nil, fmt.Errorf("cmd must be an argv array or a pipeline of argv arrays")
+	}
+}
+
+func cmdArgv(raw []any) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("cmd argv must not be empty")
+	}
+	out := make([]string, len(raw))
+	for i, item := range raw {
+		s, ok := item.(string)
+		if !ok || s == "" {
+			return nil, fmt.Errorf("cmd argv entries must be nonempty strings")
+		}
+		out[i] = s
+	}
+	return out, nil
 }
 
 func xattrMap(raw any) (map[string]string, error) {

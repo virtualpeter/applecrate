@@ -204,6 +204,35 @@ source contributes: `owner`, `mode`, `file-mode`, `dir-mode` and `xattrs`.
 replaces the host attributes; `{}` strips them. Host-only names in `xattrs`
 are ignored.
 
+A source object may set `cmd` instead of, or together with, `src`. `cmd` is
+one argv array or a pipeline of argv arrays. Crate runs the pipeline with no
+shell, so `|`, `&&` and `$VAR` are not interpreted. It creates a temp
+directory, substitutes `{out}` with that path and `{config}` with the
+manifest directory, and uses `{out}` as the working directory. A relative
+argument that names a file or directory beside the manifest is resolved from
+there, so `payload.tar.gz` works without `{config}`. Stdout of each stage is
+stdin of the next. After a successful run, `app` uses `src` or the sole
+`.app` in `{out}`; `inputdir` uses `src` or `{out}`; `binary` and `file`
+require `src` under `{out}`. Arguments are visible in process lists, so do
+not put secrets on the command line if that matters on the build host.
+
+```json
+"app": {
+  "cmd": [
+    ["curl", "-fsSL", "https://example.com/App.tar.gz"],
+    ["tar", "-xz"]
+  ],
+  "dest": "/Applications"
+}
+```
+
+```json
+"inputdir": {
+  "cmd": [["tar", "-xf", "payload.tar.gz"]],
+  "dest": "/usr/local"
+}
+```
+
 `"metadata"` is a list of path rules. `path` is an absolute install path. A
 path ending in `/` matches that directory and everything under it. Any other
 path is an exact match. The most specific rule wins for each field: an exact
@@ -411,6 +440,7 @@ crate/
 │   │   ├── builder.go        # Main package builder
 │   │   ├── manifest.go       # One-pass source snapshot and streaming payload
 │   │   ├── source.go         # dest==src parsing and assembled install paths
+│   │   ├── cmdsrc.go         # JSON cmd pipelines for source archives
 │   │   ├── pgzip.go          # Parallel single-member gzip writer
 │   │   ├── xar_backend.go    # XAR backend abstraction
 │   │   ├── xardoz_backend.go # xardoz backend (pure Go)

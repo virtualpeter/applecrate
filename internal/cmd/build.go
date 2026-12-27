@@ -428,6 +428,9 @@ func resolveCLIID(identifier string, s settings, sess *pkg.ArchiveSession) (stri
 }
 
 func finishJob(id string, s settings, configBase string, writing bool, sess *pkg.ArchiveSession) (job, error) {
+	if err := expandCmdSources(&s, configBase, sess); err != nil {
+		return job{}, err
+	}
 	if sourceCount(s) == 0 {
 		return job{}, fmt.Errorf("one of --app, --inputdir, --binary, or --file is required")
 	}
@@ -512,10 +515,39 @@ func cliSources(args []string) []sourceItem {
 	return out
 }
 
+func expandCmdSources(s *settings, configBase string, sess *pkg.ArchiveSession) error {
+	expand := func(kind string, items []sourceItem) error {
+		for i := range items {
+			if len(items[i].cmd) == 0 {
+				continue
+			}
+			path, err := sess.MaterializeCmd(kind, items[i].cmd, items[i].src, configBase)
+			if err != nil {
+				return err
+			}
+			items[i].src = path
+		}
+		return nil
+	}
+	if err := expand(pkg.SourceApp, s.apps); err != nil {
+		return err
+	}
+	if err := expand(pkg.SourceInputDir, s.dirs); err != nil {
+		return err
+	}
+	if err := expand(pkg.SourceBinary, s.bins); err != nil {
+		return err
+	}
+	return expand(pkg.SourceFile, s.files)
+}
+
 func parseSourceItem(kind string, item sourceItem) (pkg.Source, error) {
 	var src pkg.Source
 	var err error
 	if item.object {
+		if item.src == "" {
+			return pkg.Source{}, fmt.Errorf("%s object needs src", kind)
+		}
 		if item.dest == "" {
 			src, err = pkg.ParseSourceArg(kind, item.src)
 		} else {
@@ -836,6 +868,20 @@ func sourceWriteValue(item sourceItem) map[string]any {
 			attrs[name] = value
 		}
 		obj["xattrs"] = attrs
+	}
+	if len(item.cmd) > 0 {
+		if len(item.cmd) == 1 {
+			obj["cmd"] = item.cmd[0]
+		} else {
+			stages := make([]any, len(item.cmd))
+			for i, argv := range item.cmd {
+				stages[i] = argv
+			}
+			obj["cmd"] = stages
+		}
+		if item.src == "" {
+			delete(obj, "src")
+		}
 	}
 	return obj
 }
