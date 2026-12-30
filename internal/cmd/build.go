@@ -40,6 +40,7 @@ func (w *writeFlag) Set(v string) error {
 
 type settings struct {
 	apps, dirs, bins, files                         []sourceItem
+	paths                                           []string
 	output, version, location, binaryPath, scripts  string
 	compression, minOS, postinstall, auth, bundleOW string
 	owner                                           string
@@ -71,6 +72,7 @@ func BuildCommand(args []string) (err error) {
 		dirs            stringList
 		bins            stringList
 		files           stringList
+		paths           stringList
 		output          = fs.String("output", "", "Output .pkg file path (default: {id}-{version}.pkg)")
 		identifier      = fs.String("id", "", "Package identifier, or with --config the package to build. Defaults to CFBundleIdentifier with a single --app")
 		version         = fs.String("version", "1.0.0", "Package version. Defaults to CFBundleShortVersionString with a single --app")
@@ -97,6 +99,7 @@ func BuildCommand(args []string) (err error) {
 	fs.Var(&dirs, "inputdir", "Directory whose contents are installed, optionally dest==src; repeatable")
 	fs.Var(&bins, "binary", "Single binary file, optionally dest==src; repeatable")
 	fs.Var(&files, "file", "File or symlink as dest==src; repeatable")
+	fs.Var(&paths, "path", "Directory to add to PATH via /private/etc/paths.d/<id>; repeatable")
 	fs.Var(&write, "write", "Write nested JSON config to stdout, or --write=PATH to a file; does not build")
 	fs.Var(&save, "save", "Keep a URL download; --save=PATH writes that file")
 
@@ -104,14 +107,15 @@ func BuildCommand(args []string) (err error) {
 		fmt.Fprintf(os.Stderr, "Usage: crate build [OPTIONS]\n\n")
 		fmt.Fprintf(os.Stderr, "Options:\n")
 		fs.PrintDefaults()
-		fmt.Fprintf(os.Stderr, "\n  Source flags are repeatable and accept dest==src, for example --file /private/etc/paths.d/myapp==./myapp.paths.\n")
+		fmt.Fprintf(os.Stderr, "\n  Source flags are repeatable and accept dest==src, for example --file /Library/LaunchDaemons/com.example.plist==./com.example.plist.\n")
+		fmt.Fprintf(os.Stderr, "  --path writes /private/etc/paths.d/<id> with one directory per line.\n")
 		fmt.Fprintf(os.Stderr, "  --scripts packs preinstall, postinstall and any helper files for those scripts.\n")
 		fmt.Fprintf(os.Stderr, "  Extended attributes are stored as ._ AppleDouble sidecars unless --no-xattrs is set.\n")
 		fmt.Fprintf(os.Stderr, "\nExamples:\n")
 		fmt.Fprintf(os.Stderr, "  # Package a macOS app bundle (auto-detects version and id from Info.plist):\n")
 		fmt.Fprintf(os.Stderr, "  crate build --app ./MyApp.app --output MyApp.pkg\n\n")
-		fmt.Fprintf(os.Stderr, "  # Package an app with Library files and a paths.d helper:\n")
-		fmt.Fprintf(os.Stderr, "  crate build --app /Applications==./MyApp.app --inputdir /Library==./Library --file /private/etc/paths.d/myapp==./myapp.paths --id com.example.myapp\n\n")
+		fmt.Fprintf(os.Stderr, "  # Package an app with Library files and a PATH helper:\n")
+		fmt.Fprintf(os.Stderr, "  crate build --app /Applications==./MyApp.app --inputdir /Library==./Library --path /opt/myapp/bin --id com.example.myapp\n\n")
 		fmt.Fprintf(os.Stderr, "  # Build every package in a JSON manifest, or one package:\n")
 		fmt.Fprintf(os.Stderr, "  crate build --config crate.json\n")
 		fmt.Fprintf(os.Stderr, "  crate build --config crate.json --id com.example.myapp --version 2.0.1\n")
@@ -125,6 +129,7 @@ func BuildCommand(args []string) (err error) {
 	}
 	cli := defaultSettings()
 	cli.apps, cli.dirs, cli.bins, cli.files = cliSources(apps), cliSources(dirs), cliSources(bins), cliSources(files)
+	cli.paths = slices.Clone(paths)
 	cli.output, cli.version, cli.location, cli.binaryPath, cli.scripts = *output, *version, *installLocation, *binaryPath, *scripts
 	cli.compression, cli.minOS, cli.postinstall, cli.auth, cli.bundleOW = *compression, *minOSVersion, *postinstall, *auth, *bundleOverwrite
 	cli.owner = *owner
@@ -223,6 +228,7 @@ func planJobs(configPath, identifier string, cli settings, packages []configPack
 		if overrides {
 			s = cli
 			s.apps, s.dirs, s.bins, s.files = slices.Clone(cli.apps), slices.Clone(cli.dirs), slices.Clone(cli.bins), slices.Clone(cli.files)
+			s.paths = slices.Clone(cli.paths)
 			s.metadata = slices.Clone(cli.metadata)
 			s.set = cloneSet(cli.set)
 		}
@@ -277,6 +283,16 @@ func applyPackageSettings(s *settings, values map[string]any, overrides bool) er
 	} {
 		if err := applySources(pair.key, pair.dst); err != nil {
 			return err
+		}
+	}
+	if !(overrides && s.set["path"]) {
+		if value, ok := values["path"]; ok {
+			items, err := pathListValue(value)
+			if err != nil {
+				return err
+			}
+			s.paths = items
+			s.set["path"] = true
 		}
 	}
 
@@ -431,8 +447,16 @@ func finishJob(id string, s settings, configBase string, writing bool, sess *pkg
 	if err := expandCmdSources(&s, configBase, sess); err != nil {
 		return job{}, err
 	}
+	if err := normalizePATHEntries(&s); err != nil {
+		return job{}, err
+	}
 	if sourceCount(s) == 0 {
-		return job{}, fmt.Errorf("one of --app, --inputdir, --binary, or --file is required")
+		return job{}, fmt.Errorf("one of --app, --inputdir, --binary, --file, or --path is required")
+	}
+	if !writing {
+		if err := materializePATHFile(id, &s, sess); err != nil {
+			return job{}, err
+		}
 	}
 	if _, err := resolvedSources(s); err != nil {
 		return job{}, err
@@ -504,7 +528,11 @@ func finishJob(id string, s settings, configBase string, writing bool, sess *pkg
 }
 
 func sourceCount(s settings) int {
-	return len(s.apps) + len(s.dirs) + len(s.bins) + len(s.files)
+	n := len(s.apps) + len(s.dirs) + len(s.bins) + len(s.files)
+	if len(s.paths) > 0 {
+		n++
+	}
+	return n
 }
 
 func cliSources(args []string) []sourceItem {
@@ -791,6 +819,11 @@ func cliWriteValues(id string, cli settings) map[string]any {
 	putSources("inputdir", cli.dirs)
 	putSources("binary", cli.bins)
 	putSources("file", cli.files)
+	if len(cli.paths) == 1 {
+		values["path"] = cli.paths[0]
+	} else if len(cli.paths) > 1 {
+		values["path"] = slices.Clone(cli.paths)
+	}
 	put := func(key, value string) {
 		if cli.set[key] {
 			values[key] = value

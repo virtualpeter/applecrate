@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"compress/gzip"
 	"compress/zlib"
 	"encoding/binary"
 	"encoding/xml"
@@ -415,6 +416,94 @@ func TestOwnerAndMetadata(t *testing.T) {
 	}
 	if err := BuildCommand([]string{"--app", app, "--owner", "nobody:wheel", "--id", "org.example.Sample", "--output", filepath.Join(dir, "bad.pkg")}); err == nil {
 		t.Fatal("accepted unknown owner")
+	}
+}
+
+func TestPATHHelper(t *testing.T) {
+	t.Setenv("CRATE_XAR_BACKEND", "xardoz")
+	t.Setenv("CRATE_BOM_BACKEND", "gobom")
+	dir := t.TempDir()
+	app := filepath.Join(dir, "Sample.app")
+	if err := os.MkdirAll(filepath.Join(app, "Contents"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	plist := `<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.example.Sample</string>` +
+		`<key>CFBundleShortVersionString</key><string>2.5</string></dict></plist>`
+	if err := os.WriteFile(filepath.Join(app, "Contents", "Info.plist"), []byte(plist), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	out := filepath.Join(dir, "path.pkg")
+	if err := BuildCommand([]string{
+		"--app", "/Applications==" + app,
+		"--path", "/opt/sample/bin",
+		"--path", "/opt/sample/sbin",
+		"--id", "org.example.Sample",
+		"--output", out,
+		"--no-xattrs",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	bom, err := gobom.ReadBOM(writeBOM(t, readXARMember(t, out, "Bom")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range bom {
+		if e.Path == "./private/etc/paths.d/org.example.Sample" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("BOM missing package paths.d file")
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(readXARMember(t, out, "Payload")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := io.ReadAll(zr)
+	_ = zr.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(payload, []byte("/opt/sample/bin\n/opt/sample/sbin\n")) {
+		t.Fatal("payload missing PATH directories")
+	}
+
+	if err := BuildCommand([]string{"--path", "opt/sample/bin", "--id", "org.example.Sample", "--output", filepath.Join(dir, "rel.pkg")}); err == nil {
+		t.Fatal("accepted relative --path")
+	}
+
+	manifest := filepath.Join(dir, "crate.json")
+	cfg := `{
+		"org.example.Sample": {
+			"app": {"src": "Sample.app", "dest": "/Applications"},
+			"path": "/opt/sample/bin",
+			"output": "json.pkg",
+			"no-xattrs": true
+		}
+	}`
+	if err := os.WriteFile(manifest, []byte(cfg), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := BuildCommand([]string{"--config", manifest}); err != nil {
+		t.Fatal(err)
+	}
+	written := filepath.Join(dir, "written.json")
+	if err := BuildCommand([]string{
+		"--app", "/Applications==" + app,
+		"--path", "/opt/sample/bin",
+		"--id", "org.example.Sample",
+		"--write=" + written,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"path": "/opt/sample/bin"`) {
+		t.Fatalf("written config lost --path:\n%s", data)
 	}
 }
 

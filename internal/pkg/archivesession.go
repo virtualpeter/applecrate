@@ -145,6 +145,19 @@ func (s *ArchiveSession) closeCmdDirs() {
 	s.cmdDirs = nil
 }
 
+// TempDir creates a directory that Finish removes.
+func (s *ArchiveSession) TempDir(prefix string) (string, error) {
+	if s == nil {
+		return "", fmt.Errorf("temp dir needs an open session")
+	}
+	dir, err := os.MkdirTemp("", prefix)
+	if err != nil {
+		return "", err
+	}
+	s.cmdDirs = append(s.cmdDirs, dir)
+	return dir, nil
+}
+
 // ParseInfoPlist reads Contents/Info.plist, reusing an archive already opened
 // in this session.
 func (s *ArchiveSession) ParseInfoPlist(appPath string) (BundleInfo, error) {

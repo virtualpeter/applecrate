@@ -468,9 +468,9 @@ The payload root `.` takes the mode and time of the bundle's parent
 directory. In the BOM, applecrate sets the root's mode to `0` as Apple does,
 so Installer leaves the install location's own permissions alone.
 
-A package with more than one source, any `dest==src` value, or any `--file`
-sets `install-location` to `/` and writes absolute payload paths such as
-`./Applications/Sample.app` and `./private/etc/paths.d/sample`. Generated
+A package with more than one source, any `dest==src` value, any `--file`, or
+any `--path` sets `install-location` to `/` and writes absolute payload paths
+such as `./Applications/Sample.app` and `./private/etc/paths.d/sample`. Generated
 ancestors (`./Applications`, `./usr`, `./usr/local`, `./private/etc`, and
 the directory an `--inputdir` installs into) are recorded as `40755`,
 matching `pkgbuild --root`. `--overwrite-permissions=false` leaves an

@@ -119,7 +119,7 @@ crate build --inputdir <directory> --id <package-id> [options]
 crate build --binary <binary-file> --id <package-id> [options]
 
 # Package an app with files that install elsewhere
-crate build --app /Applications==./MyApp.app --inputdir /Library==./Library --file /private/etc/paths.d/myapp==./myapp.paths --id com.example.myapp
+crate build --app /Applications==./MyApp.app --inputdir /Library==./Library --path /opt/myapp/bin --id com.example.myapp
 ```
 
 ### Options
@@ -128,6 +128,7 @@ crate build --app /Applications==./MyApp.app --inputdir /Library==./Library --fi
 - `--app`: macOS bundle, installed by name. Repeatable. `dest==src` uses `dest` as the parent directory, or as the full bundle path when `dest` ends in `.app`. A lone `--app` defaults the identifier and version to `CFBundleIdentifier` and `CFBundleShortVersionString`. XML and binary plists are both supported. The source may be a `.dmg`, `.xip`, `.aea` or `.zip`, or `Image.dmg:App.app` / `Archive.xip:App.app` / `Archive.aea:App.app` / `Archive.zip:App.app` when the archive holds more than one app. A `.dmg` that contains no app and one `.pkg`, or `Image.dmg:Name.pkg`, is copied through as that vendor installer.
 - `--binary`: Single regular file. Repeatable. `dest==src` installs the file at `dest`; a trailing slash on `dest` keeps the source filename. Set executable permissions before packaging.
 - `--file`: Regular file or symlink as `dest==src`. Repeatable. A trailing slash on `dest` keeps the source filename.
+- `--path`: Directory to add to `PATH`. Repeatable. applecrate writes `/private/etc/paths.d/<id>` containing one directory per line. The filename is the package identifier, so each package owns its own `paths.d` file.
 - `--binary-path`: Install path for a single bare `--binary` (relative to `--location`). Default: binary filename
 - `--output`: Output path for the `.pkg` file. Default: `{id}-{version}.pkg`, or the vendor filename when copying a `.pkg` from a disk image.
 - `--id`: Package identifier (e.g., `com.example.app`). This is also the receipt name that `pkgutil --pkgs` lists after installation. With `--config`, `--id` selects that package from the manifest.
@@ -260,7 +261,7 @@ package owner, then `root:wheel`. Generated ancestor directories stay mode
       "dir-mode": "755"
     },
     "inputdir": ["/Library==packaging/Library"],
-    "file": ["/private/etc/paths.d/myapp==packaging/myapp.paths"],
+    "path": ["/opt/myapp/bin"],
     "metadata": [
       {"path": "/Applications/MyApp.app/Contents/MacOS/MyApp", "mode": "755"}
     ],
@@ -279,8 +280,8 @@ crate build --app ./MyApp.app --write=crate.json
 ```
 
 A single bare `--inputdir`, `--app` or `--binary` keeps the old payload layout
-and default `--location`. Any other combination, including `dest==src` or
-`--file`, installs at `/` and writes absolute payload paths such as
+and default `--location`. Any other combination, including `dest==src`,
+`--file` or `--path`, installs at `/` and writes absolute payload paths such as
 `./Applications/MyApp.app`. Generated ancestor directories, and the directory
 an `--inputdir` installs into, are recorded as `40755` `root:wheel` by
 default, matching `pkgbuild --root`. `--overwrite-permissions=false` leaves
@@ -332,11 +333,11 @@ crate build \
   --version 2.0.0 \
   --location /Applications
 
-# App plus Library files and a paths.d helper; installs at /
+# App plus Library files and a PATH helper; installs at /
 crate build \
   --app /Applications==./MyApp.app \
   --inputdir /Library==./packaging/Library \
-  --file /private/etc/paths.d/myapp==./packaging/myapp.paths \
+  --path /opt/myapp/bin \
   --id com.example.myapp
 ```
 
