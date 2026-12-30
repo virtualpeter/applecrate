@@ -15,7 +15,7 @@ cd applecrate
 make build
 ```
 
-`make build` writes `./crate`. `make install` builds that binary and installs it with `go install` into `GOBIN` or `~/go/bin`.
+`make build` writes `./crate`. `make install` builds that binary and installs it as `crate` into `GOBIN` or `~/go/bin`.
 
 ### Build for Different Platforms
 

@@ -88,11 +88,16 @@ deps: deps-tidy
 	@echo "Dependencies verified"
 
 #
-# Install the binary to GOBIN or ~/go/bin
+# Install the binary to GOBIN or GOPATH/bin as crate.
+# go install would name it after the module (applecrate).
 install: build
 	@echo "Installing $(BINARY_NAME)..."
-	@go install -ldflags "$(LDFLAGS)" .
-	@echo "Installation complete"
+	@bindir="$$(go env GOBIN)"; \
+	if [ -z "$$bindir" ]; then bindir="$$(go env GOPATH)/bin"; fi; \
+	mkdir -p "$$bindir"; \
+	cp $(BINARY_NAME) "$$bindir/$(BINARY_NAME)"; \
+	chmod 755 "$$bindir/$(BINARY_NAME)"; \
+	echo "Installation complete: $$bindir/$(BINARY_NAME)"
 
 # Package the built binary with crate itself
 package: build
