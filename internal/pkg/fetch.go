@@ -175,6 +175,9 @@ func sniffExt(name string) string {
 	if n >= 4 && string(mag[:4]) == "AEA1" {
 		return ".aea"
 	}
+	if n >= 4 && mag[0] == 'P' && mag[1] == 'K' && (mag[2] == 3 || mag[2] == 5 || mag[2] == 7) {
+		return ".zip"
+	}
 	if n >= 8 && string(mag[:8]) == "encrcdsa" {
 		return ".dmg"
 	}

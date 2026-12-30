@@ -32,16 +32,25 @@ func TestURLArchiveCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	zipPath := filepath.Join(dir, "Sample.zip")
+	if err := pkg.WriteSampleZIP(zipPath); err != nil {
+		t.Fatal(err)
+	}
+	zipBody, err := os.ReadFile(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/Sample.dmg", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(dmg) })
 	mux.HandleFunc("/Sample.xip", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(xip) })
 	mux.HandleFunc("/Sample.aea", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(aea) })
+	mux.HandleFunc("/Sample.zip", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(zipBody) })
 	mux.HandleFunc("/tool", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "#!/bin/sh\n") })
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	for _, name := range []string{"Sample.dmg", "Sample.xip", "Sample.aea"} {
+	for _, name := range []string{"Sample.dmg", "Sample.xip", "Sample.aea", "Sample.zip"} {
 		url := srv.URL + "/" + name
 		if err := ListCommand([]string{url}); err != nil {
 			t.Fatalf("ls %s: %v", name, err)

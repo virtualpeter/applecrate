@@ -63,6 +63,14 @@ func VerifyCommand(args []string) error {
 			defer a.Close()
 			return a.Verify()
 		}
+		if _, _, ok := pkg.SplitZIP(local); ok {
+			z, _, err := openZIPArg(local)
+			if err != nil {
+				return err
+			}
+			defer z.Close()
+			return z.Verify()
+		}
 		image, _, err := openDMGArg(local)
 		if err != nil {
 			return err
@@ -108,6 +116,18 @@ func ListCommand(args []string) error {
 				root = "/" + strings.TrimPrefix(inner, "/")
 			}
 			return listAEA(a, root)
+		}
+		if _, _, ok := pkg.SplitZIP(local); ok {
+			z, inner, err := openZIPArg(local)
+			if err != nil {
+				return err
+			}
+			defer z.Close()
+			root := "/"
+			if inner != "" {
+				root = "/" + strings.TrimPrefix(inner, "/")
+			}
+			return listZIP(z, root)
 		}
 		image, inner, err := openDMGArg(local)
 		if err != nil {
@@ -179,6 +199,22 @@ func extractResolved(sess *pkg.ArchiveSession, args []string) error {
 			dest = args[1]
 		}
 		return extractAEA(a, inner, dest)
+	}
+	if _, _, ok := pkg.SplitZIP(args[0]); ok {
+		z, inner, err := openZIPArg(args[0])
+		if err != nil {
+			return err
+		}
+		defer z.Close()
+		inner, err = zipInnerApp(z, args[0], inner)
+		if err != nil {
+			return err
+		}
+		dest := "."
+		if len(args) == 2 {
+			dest = args[1]
+		}
+		return extractZIP(z, inner, dest)
 	}
 	image, inner, err := openDMGArg(args[0])
 	if err != nil {

@@ -51,7 +51,7 @@ func SplitXIP(src string) (archive, inner string, ok bool) {
 	return "", "", false
 }
 
-// SplitArchive splits a DMG, XIP or AEA source of the form Archive or Archive:Inner/Path.
+// SplitArchive splits a DMG, XIP, AEA or zip source of the form Archive or Archive:Inner/Path.
 func SplitArchive(src string) (archive, inner string, ok bool) {
 	if archive, inner, ok = SplitDMG(src); ok {
 		return archive, inner, true
@@ -59,7 +59,10 @@ func SplitArchive(src string) (archive, inner string, ok bool) {
 	if archive, inner, ok = SplitXIP(src); ok {
 		return archive, inner, true
 	}
-	return SplitAEA(src)
+	if archive, inner, ok = SplitAEA(src); ok {
+		return archive, inner, true
+	}
+	return SplitZIP(src)
 }
 
 // XIPInfo is one indexed member of a .xip archive.

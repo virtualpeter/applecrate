@@ -3,7 +3,7 @@
 applecrate builds unsigned macOS component packages (`.pkg`) on Linux and macOS.
 The Linux path is pure Go. On macOS, applecrate can also use the system `xar` and
 `mkbom` commands. Apple's `pkgbuild` is only used as a reference in tests.
-A vendor `.dmg`, Apple `.xip` or signed `.aea` can be listed, extracted, or packaged without mounting. When a disk image already contains a finished `.pkg`, applecrate copies that installer through unchanged.
+A vendor `.dmg`, Apple `.xip`, signed `.aea` or `.zip` can be listed, extracted, or packaged without mounting. When a disk image already contains a finished `.pkg`, applecrate copies that installer through unchanged.
 
 ## Installation
 
@@ -31,9 +31,9 @@ make build-darwin
 
 ## Usage
 
-### Disk images, XIP and AEA archives
+### Disk images, XIP, AEA and zip archives
 
-`crate ls`, `crate extract`, `crate version` and `crate verify` read a UDIF image, Apple `.xip` or signed `.aea` in process.
+`crate ls`, `crate extract`, `crate version` and `crate verify` read a UDIF image, Apple `.xip`, signed `.aea` or `.zip` in process.
 `--app`, `--binary`, `--file` and JSON `src` values accept the same paths.
 An `http://` or `https://` URL is downloaded once to a temp file, then opened like a local archive. The download is deleted when the command finishes unless `--save` keeps a copy.
 `--save` uses the `Content-Disposition` filename, the URL basename, or `{id}-{version}` plus the sniffed extension. `--save=PATH` writes that file. `--save` on a local filespec is an error.
@@ -67,12 +67,18 @@ crate ls Xcode_27.3.aea
 crate version Xcode_27.3.aea
 crate extract Xcode_27.3.aea ./out
 crate build --app Xcode_27.3.aea
+crate ls GrokBuild.zip
+crate version GrokBuild.zip
+crate extract GrokBuild.zip ./out
+crate build --app GrokBuild.zip
 ```
 
 `crate verify` decodes every mapped DMG run, every `.xip` pbzx chunk, or every
 `.aea` segment, then walks the tree and reads directories, files, symlinks and xattrs.
+A `.zip` is indexed the same way: crate reads members from the archive and copies
+AppleDouble metadata from `__MACOSX/` or `._` sidecars into the package.
 
-`crate ls` indexes a `.xip` or `.aea` in process without writing the payload. On a disk
+`crate ls` indexes a `.xip`, `.aea` or `.zip` in process without writing the payload. On a disk
 image it marks `.app` bundles and flat `.pkg` installers, and prints the identifier and
 version when those can be read. `crate extract`, `crate verify` and `crate build` may
 spill the decoded `.xip` or `.aea` payload to a temp file and delete it on close.
@@ -87,8 +93,8 @@ A bare image is accepted when the volume has exactly one `.app`. When the
 volume has no app and exactly one flat `.pkg`, the same commands use that
 installer: `crate version` prints its version, `crate extract` writes the
 `.pkg`, and `crate build --app` copies it through unchanged. Otherwise name
-the payload as `Image.dmg:App.app`, `Image.dmg:Name.pkg`, `Archive.xip:App.app`
-or `Archive.aea:App.app`. If a volume holds both an app and a `.pkg`, the app
+the payload as `Image.dmg:App.app`, `Image.dmg:Name.pkg`, `Archive.xip:App.app`,
+`Archive.aea:App.app` or `Archive.zip:App.app`. If a volume holds both an app and a `.pkg`, the app
 is used unless the `.pkg` is named.
 
 A copied vendor package keeps its original filename unless `--output` is set,
@@ -119,7 +125,7 @@ crate build --app /Applications==./MyApp.app --inputdir /Library==./Library --fi
 ### Options
 
 - `--inputdir`: Directory whose contents are installed. Repeatable. `dest==src` installs those contents at `dest`.
-- `--app`: macOS bundle, installed by name. Repeatable. `dest==src` uses `dest` as the parent directory, or as the full bundle path when `dest` ends in `.app`. A lone `--app` defaults the identifier and version to `CFBundleIdentifier` and `CFBundleShortVersionString`. XML and binary plists are both supported. The source may be a `.dmg`, `.xip` or `.aea`, or `Image.dmg:App.app` / `Archive.xip:App.app` / `Archive.aea:App.app` when the archive holds more than one app. A `.dmg` that contains no app and one `.pkg`, or `Image.dmg:Name.pkg`, is copied through as that vendor installer.
+- `--app`: macOS bundle, installed by name. Repeatable. `dest==src` uses `dest` as the parent directory, or as the full bundle path when `dest` ends in `.app`. A lone `--app` defaults the identifier and version to `CFBundleIdentifier` and `CFBundleShortVersionString`. XML and binary plists are both supported. The source may be a `.dmg`, `.xip`, `.aea` or `.zip`, or `Image.dmg:App.app` / `Archive.xip:App.app` / `Archive.aea:App.app` / `Archive.zip:App.app` when the archive holds more than one app. A `.dmg` that contains no app and one `.pkg`, or `Image.dmg:Name.pkg`, is copied through as that vendor installer.
 - `--binary`: Single regular file. Repeatable. `dest==src` installs the file at `dest`; a trailing slash on `dest` keeps the source filename. Set executable permissions before packaging.
 - `--file`: Regular file or symlink as `dest==src`. Repeatable. A trailing slash on `dest` keeps the source filename.
 - `--binary-path`: Install path for a single bare `--binary` (relative to `--location`). Default: binary filename
@@ -178,6 +184,10 @@ JSON `src` values use the same image syntax:
 
 ```json
 "app": { "src": "GoogleChrome.dmg:Google Chrome.app", "dest": "/Applications" }
+```
+
+```json
+"app": { "src": "GrokBuild.zip", "dest": "/Applications" }
 ```
 
 A lone `"app": "santa-2026.11.dmg"` copies the vendor `.pkg` when that image
@@ -456,9 +466,10 @@ applecrate/
 │   │   └── BACKENDS.md       # Backend selection documentation
 │   └── cmd/
 │       ├── build.go          # Build command handler
-│       ├── dmg.go            # List, extract, version and verify disk images, .xip and .aea archives
+│       ├── dmg.go            # List, extract, version and verify disk images, .xip, .aea and .zip archives
 │       ├── xip.go            # .xip listing, extract and metadata
 │       ├── aea.go            # .aea listing, extract and metadata
+│       ├── zip.go            # .zip listing, extract and metadata
 │       ├── archiveflags.go   # --save and -trace for archive commands
 │       ├── stats.go          # End-of-build statistics
 │       └── manifest.go       # JSON build manifest (--config)

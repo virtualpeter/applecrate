@@ -37,6 +37,10 @@ func TestSplitRemote(t *testing.T) {
 	if !ok || archive != "https://example.com/Xcode.aea" || inner != "Xcode.app" {
 		t.Fatalf("SplitAEA: %q %q %v", archive, inner, ok)
 	}
+	archive, inner, ok = SplitZIP("https://example.com/App.zip:Grok Build.app")
+	if !ok || archive != "https://example.com/App.zip" || inner != "Grok Build.app" {
+		t.Fatalf("SplitZIP: %q %q %v", archive, inner, ok)
+	}
 	if _, _, ok := SplitXIP("https://example.com/App.dmg"); ok {
 		t.Fatal("dmg URL treated as xip")
 	}
@@ -57,6 +61,17 @@ func TestFetchSessionSaveAndDelete(t *testing.T) {
 	})
 	mux.HandleFunc("/download", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(body)
+	})
+	zipPath := filepath.Join(t.TempDir(), "Sample.zip")
+	if err := WriteSampleZIP(zipPath); err != nil {
+		t.Fatal(err)
+	}
+	zipBody, err := os.ReadFile(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux.HandleFunc("/appzip", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(zipBody)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -119,6 +134,26 @@ func TestFetchSessionSaveAndDelete(t *testing.T) {
 		t.Fatalf("sniffed file is not a dmg: %s", path)
 	}
 	sniff.Close()
+
+	zipSniff := NewArchiveSession()
+	zipLocal, err := zipSniff.Resolve(srv.URL + "/appzip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(zipLocal, ".zip") {
+		t.Fatalf("zip sniff path %q", zipLocal)
+	}
+	if _, _, ok := SplitZIP(zipLocal); !ok {
+		t.Fatalf("sniffed file is not a zip: %s", zipLocal)
+	}
+	zipInfo, err := zipSniff.ParseInfoPlist(srv.URL + "/appzip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if zipInfo.Identifier != "com.example.sample" {
+		t.Fatalf("zip id=%q", zipInfo.Identifier)
+	}
+	zipSniff.Close()
 
 	dir := t.TempDir()
 	keep := filepath.Join(dir, "saved.dmg")

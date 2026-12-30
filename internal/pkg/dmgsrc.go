@@ -248,6 +248,21 @@ func archiveAppsSession(image string, sess *ArchiveSession) ([]string, error) {
 		defer a.Close()
 		return a.Apps()
 	}
+	if _, _, ok := SplitZIP(image); ok {
+		if sess != nil {
+			z, err := sess.zips.archive(image)
+			if err != nil {
+				return nil, err
+			}
+			return z.Apps()
+		}
+		z, err := OpenZIP(image)
+		if err != nil {
+			return nil, err
+		}
+		defer z.Close()
+		return z.Apps()
+	}
 	cache := newDMGCache()
 	if sess != nil {
 		cache = sess.dmgs

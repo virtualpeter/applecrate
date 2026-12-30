@@ -94,6 +94,9 @@ func parseInfoPlist(appPath string, sess *ArchiveSession) (BundleInfo, error) {
 	if image, inner, ok := SplitAEA(appPath); ok {
 		return parseAEAInfoPlist(image, inner, sess)
 	}
+	if image, inner, ok := SplitZIP(appPath); ok {
+		return parseZIPInfoPlist(image, inner, sess)
+	}
 	if resolved, err := resolveAppSourceSession(appPath, sess); err != nil {
 		return BundleInfo{}, err
 	} else {
@@ -203,6 +206,44 @@ func parseAEAInfoPlist(archive, inner string, sess *ArchiveSession) (BundleInfo,
 	}
 	plist := path.Join("/"+strings.TrimPrefix(inner, "/"), "Contents", "Info.plist")
 	data, err := a.ReadFile(plist)
+	if err != nil {
+		return BundleInfo{}, fmt.Errorf("Info.plist not found in %s (is this a valid .app bundle?)", archive+":"+inner)
+	}
+	return parseInfoPlistBytes(plist, data)
+}
+
+func parseZIPInfoPlist(archive, inner string, sess *ArchiveSession) (BundleInfo, error) {
+	var (
+		z   *ZIP
+		err error
+	)
+	if sess != nil {
+		z, err = sess.zips.archive(archive)
+	} else {
+		z, err = OpenZIP(archive)
+		if err == nil {
+			defer z.Close()
+		}
+	}
+	if err != nil {
+		return BundleInfo{}, err
+	}
+	if inner == "" {
+		apps, err := z.Apps()
+		if err != nil {
+			return BundleInfo{}, err
+		}
+		switch len(apps) {
+		case 1:
+			inner = strings.TrimPrefix(apps[0], "/")
+		case 0:
+			return BundleInfo{}, fmt.Errorf("%s: no .app bundle found", archive)
+		default:
+			return BundleInfo{}, fmt.Errorf("%s contains several apps: %s", archive, strings.Join(apps, ", "))
+		}
+	}
+	plist := path.Join("/"+strings.TrimPrefix(inner, "/"), "Contents", "Info.plist")
+	data, err := z.ReadFile(plist)
 	if err != nil {
 		return BundleInfo{}, fmt.Errorf("Info.plist not found in %s (is this a valid .app bundle?)", archive+":"+inner)
 	}

@@ -75,13 +75,16 @@ func remoteArchive(src string) bool {
 	if _, _, ok := SplitAEA(src); ok {
 		return true
 	}
+	if _, _, ok := SplitZIP(src); ok {
+		return true
+	}
 	_, _, ok := SplitDMG(src)
 	return ok
 }
 
 func archiveExt(ext string) bool {
 	switch ext {
-	case ".dmg", ".img", ".udif", ".xip", ".aea":
+	case ".dmg", ".img", ".udif", ".xip", ".aea", ".zip":
 		return true
 	}
 	return false
